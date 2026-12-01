@@ -20,15 +20,21 @@ Open the live demo, or open `index.html` in any browser. It is a single static f
 
 ## Default system
 
-$$
+```math
 \frac{d\mathbf{u}}{dt} = A\mathbf{u}, \qquad
 A = \begin{bmatrix} 4 & -5 \\ 2 & -3 \end{bmatrix}, \qquad
 \mathbf{u}(0) = \begin{bmatrix} 8 \\ 5 \end{bmatrix}
-$$
+```
 
-Eigenvalues $\lambda_1 = 2$, $\lambda_2 = -1$ with eigenvectors
-$\mathbf{x}_1 = \begin{bmatrix} 5 \\ 2 \end{bmatrix}$ and $\mathbf{x}_2 = \begin{bmatrix} 1 \\ 1 \end{bmatrix}$, so
+Eigenvalues $\lambda_1 = 2$ and $\lambda_2 = -1$, with eigenvectors
 
-$$
+```math
+\mathbf{x}_1 = \begin{bmatrix} 5 \\ 2 \end{bmatrix}, \qquad
+\mathbf{x}_2 = \begin{bmatrix} 1 \\ 1 \end{bmatrix}
+```
+
+so the solution is
+
+```math
 \mathbf{u}(t) = e^{2t}\begin{bmatrix} 5 \\ 2 \end{bmatrix} + 3e^{-t}\begin{bmatrix} 1 \\ 1 \end{bmatrix}
-$$
+```
