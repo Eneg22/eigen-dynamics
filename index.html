@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eigenvectors in Motion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm lab instrument; the maths speaks, nothing decorative.
+   IDEA: an oscilloscope-style phase-plane bench with two side scopes.
+   PICTURE: the live phase portrait, particle, parallelogram of modes.
+   COLOUR and TYPE: aluminium ground, ink, crimson mode 1, blue mode 2, orange velocity pointer; Geist.
+   LAYOUT: big plane left, two mode scopes + log meter right, controls and notes beneath. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#e9eaec,#141517);--panel:light-dark(#fff,#1c1e21);--ink:light-dark(#111,#eceef0);
+ --mute:light-dark(#6b6f76,#9aa0a8);--line:light-dark(#d3d5d9,#2d3035);--grid:light-dark(#eef0f2,#22252a);
+ --m1:light-dark(#c8243f,#ff5f78);--m2:light-dark(#1769aa,#5aa9ff);--vel:#ff4f00;--field:light-dark(#8a8f97,#7b818a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,14px);max-width:1400px;margin:0 auto}
+h1{font-size:clamp(26px,3.4vw,40px);line-height:1.05;margin:0 0 6px;font-weight:600;text-wrap:balance}
+.sub{color:var(--mute);margin:0;font-size:15px}
+.mono{font-family:"Geist Mono",ui-monospace,monospace}
+.m1{color:var(--m1)}.m2{color:var(--m2)}.vel{color:var(--vel)}
+.bench{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.fig{position:relative}.fig>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#mainWrap{aspect-ratio:1/1;max-height:76vh;width:100%}
+.side{display:grid;gap:14px;grid-template-rows:auto auto}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.modes .fig{aspect-ratio:1/1}
+#logWrap{height:190px}
+.ttl{font-size:14px;font-weight:600;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ttl span{font-weight:400;color:var(--mute)}
+.readout{font-size:14px;margin:8px 2px 0;line-height:1.7}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.row label{min-width:62px;font-size:14px;color:var(--mute)}
+.row output{min-width:54px;text-align:right;font-family:"Geist Mono",monospace;font-size:14px}
+input[type=range]{flex:1;accent-color:var(--ink);height:32px}
+button{font:500 15px Geist,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+button.alt{border-color:var(--vel);color:var(--vel)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--vel);outline-offset:2px}
+.chk{display:flex;align-items:center;gap:8px;min-height:36px;font-size:15px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--ink)}
+.presets button{min-height:36px;padding:0 10px;font-size:14px}
+input[type=number]{width:80px;font:16px "Geist Mono",monospace;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px 28px;margin:16px 0 0;padding:0;list-style:none}
+.notes li{padding-left:14px;border-left:2px solid var(--line);font-size:15px}
+.hint{font-size:13px;color:var(--mute);margin:6px 2px 0}
+.check{font-size:13px;color:var(--mute);margin-top:12px}
+@media(max-width:900px){.bench{grid-template-columns:minmax(0,1fr)}#mainWrap{max-height:none}}
+@media(max-width:420px){.modes{gap:8px}}
+.mat{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:16px}
+.mgrid{display:grid;grid-template-columns:repeat(2,84px);gap:6px 8px;padding:6px 12px;border-left:2px solid var(--ink);border-right:2px solid var(--ink);border-radius:6px}
+.mgrid input{width:84px;text-align:right}
+.mlab{font:600 22px Geist,sans-serif}
+.mpre{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 320px}
+.mpre button{min-height:36px;padding:0 10px;font-size:14px}
+.mpre button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.kind{font-size:14px;margin:10px 0 0;color:var(--mute)}.kind b{color:var(--ink)}
+.bad{border-color:var(--vel)!important}
+button:disabled{opacity:.4;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>How eigenvalues steer a particle</h1>
+  <p class="sub mono">du/dt = A u &nbsp;·&nbsp; <span id="eigTxt">computing eigen-pairs…</span></p>
+
+  <div class="card" style="margin-top:16px">
+    <div class="mat">
+      <span class="mlab">A =</span>
+      <div class="mgrid">
+        <input type="number" id="a11" step="0.5" aria-label="A row 1 column 1">
+        <input type="number" id="a12" step="0.5" aria-label="A row 1 column 2">
+        <input type="number" id="a21" step="0.5" aria-label="A row 2 column 1">
+        <input type="number" id="a22" step="0.5" aria-label="A row 2 column 2">
+      </div>
+      <div class="mpre" id="mpre"></div>
+    </div>
+    <p class="kind" id="kind"></p>
+  </div>
+
+  <div class="bench">
+    <div class="card">
+      <p class="ttl">Phase plane (v, w) <span>drag anywhere to set the start point</span></p>
+      <div class="fig" id="mainWrap"><canvas id="cMain" aria-label="Phase portrait with particle"></canvas></div>
+      <p class="readout mono" id="eqn"></p>
+    </div>
+    <div class="side">
+      <div class="card">
+        <div class="modes">
+          <div><p class="ttl m1" id="m1ttl">Mode 1</p><div class="fig"><canvas id="cM1"></canvas></div><p class="hint" id="m1hint"></p></div>
+          <div><p class="ttl m2" id="m2ttl">Mode 2</p><div class="fig"><canvas id="cM2"></canvas></div><p class="hint" id="m2hint"></p></div>
+        </div>
+        <p class="hint" id="dotHint"></p>
+      </div>
+      <div class="card">
+        <p class="ttl">Size of each mode, log scale <span id="logLeg"></span></p>
+        <div class="fig" id="logWrap"><canvas id="cLog"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="card">
+      <div class="row">
+        <button class="pri" id="play">Pause</button>
+        <button id="restart">Restart</button>
+        <button class="alt" id="build">Build u(0) from modes</button>
+      </div>
+      <div class="row"><label for="time">time t</label><input type="range" id="time" min="0" max="2" step="0.001" value="0"><output id="timeO">0.00</output></div>
+      <div class="row"><label for="speed">speed</label><input type="range" id="speed" min="0.05" max="1.5" step="0.05" value="0.35"><output id="speedO">0.35×</output></div>
+      <p class="hint" id="spanHint"></p>
+    </div>
+    <div class="card">
+      <div class="row"><label for="v0">v₀</label><input type="range" id="v0" min="-10" max="10" step="0.1" value="8"><input type="number" id="v0n" min="-10" max="10" step="0.1" value="8"></div>
+      <div class="row"><label for="w0">w₀</label><input type="range" id="w0" min="-10" max="10" step="0.1" value="5"><input type="number" id="w0n" min="-10" max="10" step="0.1" value="5"></div>
+      <div class="row presets" id="presets"></div>
+    </div>
+    <div class="card">
+      <label class="chk"><input type="checkbox" id="showModes" checked> Show eigenmodes &amp; parallelogram</label>
+      <label class="chk"><input type="checkbox" id="showField" checked> Show vector field</label>
+      <label class="chk"><input type="checkbox" id="showEig" checked> Show eigenvector directions</label>
+      <label class="chk"><input type="checkbox" id="autoZoom" checked> Auto-zoom to follow the particle</label>
+      <p class="hint">Turn auto-zoom off to watch the particle visibly speed up and leave the frame.</p>
+    </div>
+  </div>
+
+  <ul class="notes">
+    <li>An <b>eigenvector</b> is a direction in which the matrix only scales the vector: A x = λ x.</li>
+    <li>In a dynamical system the matrix sets the particle's <b class="vel">instantaneous velocity</b>: du/dt = A u at every point (grey arrows).</li>
+    <li>When the particle sits on an eigenvector line, its velocity is parallel to its position, so it never leaves that line.</li>
+    <li>A <b class="m1">positive eigenvalue</b> gives exponential growth, e<sup>λt</sup> with λ &gt; 0.</li>
+    <li>A <b class="m2">negative eigenvalue</b> gives exponential decay, e<sup>λt</sup> with λ &lt; 0.</li>
+    <li>When the eigenvectors form a basis, any start splits as u(0) = c₁x₁ + c₂x₂. Press <b>Build u(0)</b> to see it.</li>
+    <li>Each piece evolves independently; the trajectory is their sum, u(t) = c₁e<sup>λ₁t</sup>x₁ + c₂e<sup>λ₂t</sup>x₂. The mode with the larger eigenvalue eventually dominates.</li>
+    <li>Complex eigenvalues α ± βi have no real eigen-directions: the particle spirals, growing if α &gt; 0 and shrinking if α &lt; 0. A repeated eigenvalue may give only one eigen-direction, so no basis exists to split along.</li>
+  </ul>
+  <p class="check mono" id="verify"></p>
+</div>
+
+<script>
+{
+// ================= maths =================
+const DEFAULT_A=[[4,-5],[2,-3]];
+let A=DEFAULT_A.map(r=>r.slice()), T=2, K=null;          // K = analysis of A
+const mv=(M,u)=>[M[0][0]*u[0]+M[0][1]*u[1],M[1][0]*u[0]+M[1][1]*u[1]];
+const add=(p,q)=>[p[0]+q[0],p[1]+q[1]], hyp=p=>Math.hypot(p[0],p[1]);
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+const g=x=>{const v=+(+x).toPrecision(4);return String(Math.abs(v)<1e-10?0:v).replace('-','−')};
+const fmt=(x,n=2)=>(Math.abs(x)<5e-13?0:x).toFixed(n).replace(/^-?0\.?0*$/,'0').replace('-','−');
+const ex=l=>{const v=+(+l).toPrecision(4);return v===1?'t':v===-1?'−t':g(v)+'t'};
+
+// rescale an eigenvector to small integers when possible (cosmetic only)
+function nice(v){
+  const k=Math.abs(v[0])>1e-12&&(Math.abs(v[0])<=Math.abs(v[1])||Math.abs(v[1])<1e-12)?v[0]:v[1];
+  let w=v.map(x=>x/k);
+  for(let d=1;d<=50;d++){const z=w.map(x=>x*d);if(z.every(x=>Math.abs(x-Math.round(x))<1e-9)){w=z.map(Math.round);const q=Math.abs(gcd(w[0],w[1]))||1;w=w.map(x=>x/q);break}}
+  if(w.every(x=>Number.isInteger(x))===false){const m=Math.max(...w.map(Math.abs));w=w.map(x=>x/m)}
+  if((w[0]||w[1])<0)w=w.map(x=>-x);
+  return w;
+}
+// eigenvector for eigenvalue l of the current A (null space of A − lI)
+function evec(l){const [[a,b],[c,d]]=A;
+  const r1=[b,l-a],r2=[l-d,c];const v=hyp(r1)>=hyp(r2)?r1:r2;return nice(hyp(v)>1e-12?v:[1,0])}
+
+// classify A from trace and determinant; choose a sensible time span T
+function analyze(){
+  const [[a,b],[c,d]]=A,tr=a+d,det=a*d-b*c,s=tr/2,q=s*s-det,sc=Math.max(1,Math.abs(a),Math.abs(b),Math.abs(c),Math.abs(d));
+  const eps=1e-10*sc*sc;K={tr,det,s,q};
+  if(q>eps){const r=Math.sqrt(q);K.type='real';K.r=r;K.L=[s+r,s-r];K.X=K.L.map(evec)}
+  else if(q<-eps){K.type='complex';K.w=Math.sqrt(-q);K.L=[s,s]}
+  else{K.type='repeated';K.L=[s,s];K.scalar=Math.abs(b)<1e-12&&Math.abs(c)<1e-12&&Math.abs(a-d)<1e-12;if(!K.scalar)K.X=[evec(s)]}
+  // time span: about e^4 of growth for the fastest growing part, or e^-4 decay of the slowest one
+  const re=K.L, pos=Math.max(...re), nz=re.map(Math.abs).filter(x=>x>1e-6);
+  if(pos>0.02)T=4/pos; else T=nz.length?4/Math.min(...nz):6;
+  if(K.type==='complex'){const turn=2*Math.PI/K.w;T=pos>0.02?Math.max(T,Math.min(2*turn,6/pos)):Math.max(T,Math.min(2.5*turn,4/Math.max(Math.abs(K.s),1e-3)))}
+  T=Math.min(20,Math.max(0.3,T));
+}
+// matrix exponential of a 2x2: e^{At} = e^{st}[f(t) I + h(t)(A − sI)]  (exact, all cases)
+function expAt(t){const {s,q}=K,[[a,b],[c,d]]=A,e=Math.exp(s*t);let f,h;
+  if(K.type==='real'){f=Math.cosh(K.r*t);h=Math.sinh(K.r*t)/K.r}
+  else if(K.type==='complex'){f=Math.cos(K.w*t);h=Math.sin(K.w*t)/K.w}
+  else{f=1;h=t}
+  return[[e*(f+h*(a-s)),e*h*b],[e*h*c,e*(f+h*(d-s))]]}
+const uAt=t=>mv(expAt(t),S.u0);
+const hasModes=()=>K.type==='real';
+function coeffs(u){if(!hasModes())return null;const [X1,X2]=K.X,det=X1[0]*X2[1]-X2[0]*X1[1];
+  return[(u[0]*X2[1]-X2[0]*u[1])/det,(X1[0]*u[1]-u[0]*X1[1])/det]}
+function modes(t){const [L1,L2]=K.L,[X1,X2]=K.X,c=S.c,a=c[0]*Math.exp(L1*t),b=c[1]*Math.exp(L2*t);return[[a*X1[0],a*X1[1]],[b*X2[0],b*X2[1]]]}
+
+// verification: closed-form solution vs RK4 integration of du/dt = A u
+function verify(){
+  const n=20000,h=T/n;let u=S.u0.slice(),err=0;
+  for(let i=1;i<=n;i++){
+    const k1=mv(A,u),k2=mv(A,[u[0]+h/2*k1[0],u[1]+h/2*k1[1]]),k3=mv(A,[u[0]+h/2*k2[0],u[1]+h/2*k2[1]]),k4=mv(A,[u[0]+h*k3[0],u[1]+h*k3[1]]);
+    u=[u[0]+h/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),u[1]+h/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1])];
+    if(i%250===0){const ua=hasModes()?add(...modes(i*h)):uAt(i*h),sz=Math.max(hyp(ua),1e-9*hyp(S.u0)+1e-300);err=Math.max(err,hyp([u[0]-ua[0],u[1]-ua[1]])/sz)}}
+  let res='';if(hasModes())res=K.X.map((x,i)=>{const Ax=mv(A,x);return `|A x${i?'₂':'₁'} − λ${i?'₂':'₁'}x${i?'₂':'₁'}| = ${hyp([Ax[0]-K.L[i]*x[0],Ax[1]-K.L[i]*x[1]]).toExponential(1)}`}).join(', ')+'; ';
+  $('verify').textContent=`Check: ${res}${hasModes()?'eigen-mode':'closed-form e^(At)'} solution vs RK4 integration over 0 ≤ t ≤ ${g(T)} for u(0) = (${fmt(S.u0[0],1)}, ${fmt(S.u0[1],1)}): max relative error ${err.toExponential(1)}.`}
+
+// ================= state =================
+const $=id=>document.getElementById(id);
+const S={u0:[8,5],c:null,t:0,speed:0.35,playing:true,build:-1,show:{modes:true,field:true,eig:true,zoom:true}};
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+function col(){const o={};for(const k of ['ink','mute','line','grid','m1','m2','vel','field','panel']){probe.style.color=`var(--${k})`;o[k]=getComputedStyle(probe).color}return o}
+let C=col();matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{C=col();draw()});
+new MutationObserver(()=>{C=col();draw()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+// ================= canvas helpers =================
+function setup(cv){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;
+  if(cv.width!==Math.round(r.width*d)||cv.height!==Math.round(r.height*d)){cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
+  const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,r.width,r.height);return{x,W:r.width,H:r.height}}
+function view(W,H,R,pad=8){const s=(Math.min(W,H)/2-pad)/R;return{s,X:v=>W/2+v*s,Y:w=>H/2-w*s,inv:(px,py)=>[(px-W/2)/s,(H/2-py)/s]}}
+function arrow(x,a,b,color,lw=2,dash=null,head=9){
+  const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(!(len>=1))return;
+  const ux=dx/len,uy=dy/len,h=Math.min(head,len*0.6);
+  x.save();x.strokeStyle=x.fillStyle=color;x.lineWidth=lw;if(dash)x.setLineDash(dash);
+  x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0]-ux*h*0.8,b[1]-uy*h*0.8);x.stroke();x.setLineDash([]);
+  x.beginPath();x.moveTo(b[0],b[1]);x.lineTo(b[0]-ux*h-uy*h*0.45,b[1]-uy*h+ux*h*0.45);x.lineTo(b[0]-ux*h+uy*h*0.45,b[1]-uy*h-ux*h*0.45);x.closePath();x.fill();x.restore()}
+function label(x,txt,px,py,color,W,H){
+  x.font='500 13px "Geist Mono",monospace';const w=x.measureText(txt).width+10;
+  px=Math.max(4,Math.min(W-w-4,px));py=Math.max(4,Math.min(H-24,py));
+  x.fillStyle=C.panel;x.globalAlpha=.88;x.fillRect(px,py,w,20);x.globalAlpha=1;x.fillStyle=color;x.fillText(txt,px+5,py+14)}
+function axes(x,V,W,H,R){
+  const raw=R/4,p=10**Math.floor(Math.log10(raw)),step=[1,2,5,10].map(m=>m*p).find(s=>s>=raw);
+  x.strokeStyle=C.grid;x.lineWidth=1;x.beginPath();
+  for(let k=-Math.ceil(R/step);k<=Math.ceil(R/step);k++){x.moveTo(V.X(k*step),0);x.lineTo(V.X(k*step),H);x.moveTo(0,V.Y(k*step));x.lineTo(W,V.Y(k*step))}
+  x.stroke();x.strokeStyle=C.line;x.lineWidth=1.2;x.beginPath();x.moveTo(0,V.Y(0));x.lineTo(W,V.Y(0));x.moveTo(V.X(0),0);x.lineTo(V.X(0),H);x.stroke();
+  x.fillStyle=C.mute;x.font='12px "Geist Mono",monospace';
+  if(W>260)for(let k=-Math.floor(R/step);k<=Math.floor(R/step);k++){if(!k)continue;x.fillText(g(k*step),V.X(k*step)+3,V.Y(0)+14)}}
+function eigLine(x,V,R,v,color,dash=[7,6]){const k=3*R/Math.max(...v.map(Math.abs));
+  x.save();x.strokeStyle=color;x.globalAlpha=.75;x.lineWidth=1.5;x.setLineDash(dash);x.beginPath();x.moveTo(V.X(-k*v[0]),V.Y(-k*v[1]));x.lineTo(V.X(k*v[0]),V.Y(k*v[1]));x.stroke();x.restore()}
+const finite=p=>Number.isFinite(p[0])&&Number.isFinite(p[1]);
+
+// ================= main phase plane =================
+const cMain=$('cMain');let MV=null;
+function mainRadius(){
+  const R0=Math.max(12,1.3*Math.max(Math.abs(S.u0[0]),Math.abs(S.u0[1])));
+  if(!S.show.zoom)return Math.max(R0,20);
+  const pts=[uAt(S.t)];if(hasModes())pts.push(...modes(S.t));
+  return Math.max(R0,1.18*Math.max(...pts.flat().map(Math.abs)))}
+function drawMain(){
+  const {x,W,H}=setup(cMain),R=mainRadius(),V=view(W,H,R);MV=V;
+  const pt=p=>[V.X(p[0]),V.Y(p[1])],O=pt([0,0]);
+  axes(x,V,W,H,R);
+  if(S.show.field){ // unit-length direction arrows, darker where faster
+    const n=W<420?13:19,cell=2*R/n;let mx=0;const pts=[];
+    for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){const p=[-R+i*cell,-R+j*cell],d=mv(A,p),s=hyp(d);mx=Math.max(mx,s);pts.push([p,d,s])}
+    for(const [p,d,s] of pts){if(s<1e-9*mx||s===0)continue;const l=0.42*cell;
+      x.globalAlpha=.25+.55*Math.sqrt(s/mx);arrow(x,pt(p),pt([p[0]+d[0]/s*l,p[1]+d[1]/s*l]),C.field,1.1,null,5)}x.globalAlpha=1}
+  if(S.show.eig){
+    if(K.type==='real'){const [X1,X2]=K.X;eigLine(x,V,R,X1,C.m1);eigLine(x,V,R,X2,C.m2);
+      const e1=X1.map(v=>-0.78*R*v/Math.max(...X1.map(Math.abs))),e2=X2.map(v=>-0.78*R*v/Math.max(...X2.map(Math.abs)));
+      label(x,`x₁ = (${X1.map(g)}) · λ₁ = ${g(K.L[0])}`,V.X(e1[0])+8,V.Y(e1[1])+6,C.m1,W,H);
+      label(x,`x₂ = (${X2.map(g)}) · λ₂ = ${g(K.L[1])}`,V.X(e2[0])+8,V.Y(e2[1])-26,C.m2,W,H)}
+    else if(K.type==='repeated'&&!K.scalar){const X1=K.X[0];eigLine(x,V,R,X1,C.m1);
+      const e1=X1.map(v=>-0.78*R*v/Math.max(...X1.map(Math.abs)));label(x,`only eigen-direction (${X1.map(g)}) · λ = ${g(K.s)}`,V.X(e1[0])+8,V.Y(e1[1])+6,C.m1,W,H)}
+    else if(K.type==='repeated')label(x,`A = ${g(K.s)}·I: every direction is an eigenvector`,10,28,C.m1,W,H);
+    else label(x,`λ = ${g(K.s)} ± ${g(K.w)}i: no real eigen-directions`,10,28,C.m1,W,H)}
+  // full path (faint), travelled path (solid), equal-time dots, direction chevrons
+  const N=600,P=[];for(let i=0;i<=N;i++){const t=T*i/N;P.push([t,uAt(t)])}
+  const tNow=S.build>=0?0:S.t;
+  x.lineWidth=1.3;x.strokeStyle=C.mute;x.globalAlpha=.45;x.beginPath();P.forEach(([t,p],i)=>i?x.lineTo(...pt(p)):x.moveTo(...pt(p)));x.stroke();x.globalAlpha=1;
+  x.lineWidth=2.6;x.strokeStyle=C.ink;x.beginPath();let first=true;for(const [t,p] of P){if(t>tNow)break;first?x.moveTo(...pt(p)):x.lineTo(...pt(p));first=false}
+  if(!first)x.lineTo(...pt(uAt(tNow)));x.stroke();
+  x.fillStyle=C.ink;for(let k=1;k*T/20<=tNow+1e-9;k++){const p=pt(uAt(k*T/20));x.beginPath();x.arc(p[0],p[1],2.2,0,7);x.fill()}
+  for(let t=0.075*T;t<T;t+=0.15*T){const p=uAt(t),d=mv(A,p),s=hyp(d);if(s<1e-9||Math.abs(p[0])>R||Math.abs(p[1])>R)continue;
+    const q=pt(p),dir=[d[0]/s,-d[1]/s];arrow(x,[q[0]-dir[0]*7,q[1]-dir[1]*7],[q[0]+dir[0]*5,q[1]+dir[1]*5],C.mute,1.4,null,8)}
+  x.fillStyle=C.ink;x.beginPath();x.arc(O[0],O[1],4,0,7);x.fill();
+  x.strokeStyle=C.ink;x.lineWidth=2;x.fillStyle=C.panel;const s0=pt(S.u0);x.fillRect(s0[0]-5,s0[1]-5,10,10);x.strokeRect(s0[0]-5,s0[1]-5,10,10);
+  if(S.build>=0&&hasModes()){ // construction: c1 x1, then c2 x2 from its tip, then the resultant
+    const [m1,m2]=modes(0),[X1,X2]=K.X,p=S.build,f1=Math.min(1,p),f2=Math.max(0,Math.min(1,p-1)),f3=Math.max(0,Math.min(1,p-1.9));
+    arrow(x,O,pt([m1[0]*f1,m1[1]*f1]),C.m1,3);
+    if(f1>=1)label(x,`c₁x₁ = ${fmt(S.c[0])}·(${X1.map(g)})`,pt(m1)[0]+10,pt(m1)[1]+8,C.m1,W,H);
+    if(f2>0){arrow(x,pt(m1),pt(add(m1,[m2[0]*f2,m2[1]*f2])),C.m2,3);
+      if(f2>=1){arrow(x,O,pt(m2),C.m2,1.5,[5,4]);arrow(x,pt(m2),pt(add(m1,m2)),C.m1,1.5,[5,4]);
+        label(x,`c₂x₂ = ${fmt(S.c[1])}·(${X2.map(g)})`,pt(m2)[0]-215,pt(m2)[1]-28,C.m2,W,H)}}
+    if(f3>0){x.globalAlpha=f3;arrow(x,O,pt(add(m1,m2)),C.ink,3);label(x,`u(0) = (${fmt(S.u0[0],1)}, ${fmt(S.u0[1],1)})`,s0[0]+10,s0[1]-30,C.ink,W,H);x.globalAlpha=1}
+    return}
+  const u=uAt(S.t),vel=mv(A,u);
+  if(S.show.modes&&hasModes()){const [m1,m2]=modes(S.t);
+    x.fillStyle=C.ink;x.globalAlpha=.05;x.beginPath();x.moveTo(...O);x.lineTo(...pt(m1));x.lineTo(...pt(u));x.lineTo(...pt(m2));x.closePath();x.fill();x.globalAlpha=1;
+    arrow(x,pt(m1),pt(u),C.m2,1.4,[5,4]);arrow(x,pt(m2),pt(u),C.m1,1.4,[5,4]);
+    arrow(x,O,pt(m1),C.m1,3);arrow(x,O,pt(m2),C.m2,3);arrow(x,O,pt(u),C.ink,1.6);
+    if(hyp(m1)*V.s>30)label(x,`c₁e^(${ex(K.L[0])})x₁`,pt(m1)[0]+6,pt(m1)[1]+8,C.m1,W,H);
+    if(hyp(m2)*V.s>30)label(x,`c₂e^(${ex(K.L[1])})x₂`,pt(m2)[0]+6,pt(m2)[1]+8,C.m2,W,H)}
+  const vs=hyp(vel);if(vs>1e-9){const l=0.2*R;arrow(x,pt(u),pt([u[0]+vel[0]/vs*l,u[1]+vel[1]/vs*l]),C.vel,3,null,11)}
+  x.fillStyle=C.ink;x.strokeStyle=C.panel;x.lineWidth=2.5;x.beginPath();x.arc(...pt(u),7,0,7);x.fill();x.stroke();
+  x.font='500 13px "Geist Mono",monospace';x.fillStyle=C.mute;x.fillText(`view ±${g(R)}`,8,H-8)}
+
+// ================= mode scopes =================
+function drawMode(cv,i){
+  const {x,W,H}=setup(cv),hint=$(i?'m2hint':'m1hint'),color=i?C.m2:C.m1;
+  if(!hasModes()){
+    x.fillStyle=C.mute;x.font='14px Geist,sans-serif';x.textAlign='center';
+    const msg=K.type==='complex'?['Complex eigenvalues:','no real mode to isolate']:K.scalar?['Every direction is','an eigenvector']:['Repeated eigenvalue:','only one eigen-direction'];
+    msg.forEach((m,k)=>x.fillText(m,W/2,H/2-8+k*20));x.textAlign='start';
+    hint.textContent=i?'':K.type==='complex'?`Real part ${g(K.s)} sets growth (+) or decay (−); imaginary part ${g(K.w)} sets the turning rate.`:K.scalar?'The particle moves straight in or out along its own starting direction.':'There is no basis of eigenvectors, so u(t) has a t·e^(λt) term and cannot be split into two pure modes.';
+    return}
+  const lam=K.L[i],v=K.X[i],c=S.c[i],mx=Math.max(...v.map(Math.abs));
+  const amp=Math.abs(c)*mx*Math.max(1,Math.exp(lam*T)),R=Math.max(1e-6,1.15*amp)||1,V=view(W,H,R,6);
+  axes(x,V,W,H,R);eigLine(x,V,R,v,color);x.fillStyle=C.ink;x.beginPath();x.arc(V.X(0),V.Y(0),3,0,7);x.fill();
+  if(Math.abs(c)<1e-9){hint.textContent=`c${i+1} = 0: this start point has no mode ${i+1} component.`;label(x,'absent (c = 0)',10,10,color,W,H);return}
+  const tNow=S.build>=0?0:S.t,pos=t=>{const k=c*Math.exp(lam*t);return[k*v[0],k*v[1]]};
+  x.fillStyle=color;for(let k=0;k*T/20<=tNow+1e-9;k++){const p=pos(k*T/20);x.globalAlpha=.35;x.beginPath();x.arc(V.X(p[0]),V.Y(p[1]),2.6,0,7);x.fill()}x.globalAlpha=1;
+  const p=pos(tNow),vel=[lam*p[0],lam*p[1]],s=hyp(vel);
+  if(s>1e-12){const l=0.22*R;arrow(x,[V.X(p[0]),V.Y(p[1])],[V.X(p[0]+vel[0]/s*l),V.Y(p[1]+vel[1]/s*l)],C.vel,2.5,null,9)}
+  x.fillStyle=color;x.beginPath();x.arc(V.X(p[0]),V.Y(p[1]),6.5,0,7);x.fill();
+  hint.textContent=`c${i+1} = ${fmt(c,3)} · distance ×${Math.exp(lam*tNow).toPrecision(3)} of start · ${lam>1e-9?'moving away from 0':lam<-1e-9?'approaching 0':'standing still (λ = 0)'}`}
+
+// ================= log meter =================
+function drawLog(){
+  const {x,W,H}=setup($('cLog')),pl=46,pr=10,pt=10,pb=26,N=200;
+  const ser=[[],[],[]];for(let k=0;k<=N;k++){const t=T*k/N;if(hasModes()){const [a,b]=modes(t);ser[0].push(hyp(a));ser[1].push(hyp(b))}ser[2].push(hyp(uAt(t)))}
+  const all=ser.flat().filter(v=>v>1e-12&&Number.isFinite(v));if(!all.length)return;
+  let lo=Math.floor(Math.log10(Math.min(...all))),hi=Math.ceil(Math.log10(Math.max(...all)));if(hi===lo)hi=lo+1;
+  const X=t=>pl+(W-pl-pr)*t/T,Y=v=>pt+(H-pt-pb)*(1-(Math.log10(Math.max(v,10**lo))-lo)/(hi-lo));
+  x.font='12px "Geist Mono",monospace';x.fillStyle=C.mute;x.strokeStyle=C.grid;x.lineWidth=1;
+  const es=Math.max(1,Math.ceil((hi-lo)/6));
+  for(let e=lo;e<=hi;e+=es){x.beginPath();x.moveTo(pl,Y(10**e));x.lineTo(W-pr,Y(10**e));x.stroke();x.fillText(e<0||e>3?`1e${e}`:String(10**e),4,Y(10**e)+4)}
+  for(let k=0;k<=4;k++){const t=T*k/4;x.fillText(g(t),X(t)-(k===4?24:k?10:0),H-8)}
+  [[ser[0],C.m1,2.5,null],[ser[1],C.m2,2.5,null],[ser[2],C.ink,1.4,[4,4]]].forEach(([s,c,lw,d])=>{if(!s.length||Math.max(...s)<1e-12)return;
+    x.strokeStyle=c;x.lineWidth=lw;x.setLineDash(d||[]);x.beginPath();s.forEach((v,k)=>k?x.lineTo(X(T*k/N),Y(v)):x.moveTo(X(T*k/N),Y(v)));x.stroke();x.setLineDash([])});
+  const tN=S.build>=0?0:S.t;x.strokeStyle=C.vel;x.lineWidth=1.5;x.beginPath();x.moveTo(X(tN),pt);x.lineTo(X(tN),H-pb);x.stroke();
+  
+  }
+
+// ================= text readouts =================
+function texts(){
+  const [[a,b],[c,d]]=A,M=`A = [[${g(a)}, ${g(b)}], [${g(c)}, ${g(d)}]]`;
+  let eig,kind;
+  if(K.type==='real'){const [X1,X2]=K.X,[L1,L2]=K.L;
+    eig=`<span class="m1">λ₁ = ${g(L1)}, x₁ = (${X1.map(g).join(', ')})</span> &nbsp; <span class="m2">λ₂ = ${g(L2)}, x₂ = (${X2.map(g).join(', ')})</span>`;
+    kind=L1>1e-9&&L2<-1e-9?'Saddle: one growing and one decaying mode.':L2>1e-9?'Unstable node: both modes grow; the faster one wins.':L1<-1e-9?'Stable node: both modes decay; the slower one is the last to fade.':'One eigenvalue is zero: that mode stands still.';
+    $('m1ttl').textContent=`Mode 1 · e^(${ex(L1)}) along (${X1.map(g).join(', ')})`;$('m2ttl').textContent=`Mode 2 · e^(${ex(L2)}) along (${X2.map(g).join(', ')})`}
+  else if(K.type==='complex'){eig=`<span class="m1">λ = ${g(K.s)} ± ${g(K.w)}i</span> (complex pair)`;
+    kind=Math.abs(K.s)<1e-9?'Centre: closed orbits, the particle circles forever.':K.s>0?'Unstable spiral: rotates while growing.':'Stable spiral: rotates while decaying.';
+    $('m1ttl').textContent='Mode 1';$('m2ttl').textContent='Mode 2'}
+  else{eig=`<span class="m1">λ = ${g(K.s)} (repeated)</span>${K.scalar?'':`, x = (${K.X[0].map(g).join(', ')})`}`;
+    kind=K.scalar?'Star node: A is a multiple of I.':'Degenerate node: only one eigen-direction (defective matrix).';
+    $('m1ttl').textContent='Mode 1';$('m2ttl').textContent='Mode 2'}
+  $('eigTxt').innerHTML=`${M} &nbsp;·&nbsp; ${eig}`;
+  $('kind').innerHTML=`<b>${kind}</b> &nbsp; trace = ${g(K.tr)}, det = ${g(K.det)}, simulated span 0 ≤ t ≤ ${g(T)}.`;
+  $('dotHint').textContent=`Dots are dropped every ${g(T/20)} time units. Widening gaps mean speeding up; shrinking gaps mean slowing down.`+(hasModes()?' The orange arrow (velocity) always points along the line, because A x = λ x.':'');
+  $('build').disabled=!hasModes();$('showModes').disabled=!hasModes();
+  $('logLeg').innerHTML=(hasModes()?'<b class="m1">━ mode 1</b> &nbsp;<b class="m2">━ mode 2</b> &nbsp;':'')+'┅ |u(t)|';
+  $('spanHint').textContent=`Time span adapts to A's eigenvalues (now ${g(T)}).`}
+function readout(){
+  const t=S.build>=0?0:S.t,u=uAt(t),v=mv(A,u);
+  let top;
+  if(hasModes()){const [X1,X2]=K.X;
+    top=`u(0) = (${fmt(S.u0[0],1)}, ${fmt(S.u0[1],1)}) = <span class="m1">${fmt(S.c[0],3)}·(${X1.map(g)})</span> + <span class="m2">${fmt(S.c[1],3)}·(${X2.map(g)})</span><br>`+
+     `u(t) = <span class="m1">${fmt(S.c[0],3)}·e<sup>${ex(K.L[0])}</sup>(${X1.map(g)})</span> + <span class="m2">${fmt(S.c[1],3)}·e<sup>${ex(K.L[1])}</sup>(${X2.map(g)})</span><br>`}
+  else top=`u(0) = (${fmt(S.u0[0],1)}, ${fmt(S.u0[1],1)}); no eigenvector basis, so u(t) = e<sup>At</sup>u(0)<br>`;
+  $('eqn').innerHTML=top+`t = ${t.toFixed(2)} &nbsp; u = (${fmt(u[0])}, ${fmt(u[1])}) &nbsp; <span class="vel">speed |du/dt| = ${fmt(hyp(v))}</span>`}
+
+function draw(){drawMain();drawMode($('cM1'),0);drawMode($('cM2'),1);drawLog();readout()}
+
+// ================= animation =================
+let last=performance.now();
+const setT=t=>{S.t=t;$('time').value=t;$('timeO').value=t.toFixed(2)};
+function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(S.build>=0){S.build+=dt*1.1;if(S.build>3.6){S.build=-1;setT(0);S.playing=true;syncPlay()}draw()}
+  else if(S.playing){let t=S.t+dt*S.speed*T/2;if(t>T)t=0;setT(t);draw()}
+  requestAnimationFrame(frame)}
+
+// ================= controls =================
+const syncPlay=()=>$('play').textContent=S.playing?'Pause':'Play';
+$('play').onclick=()=>{S.playing=!S.playing;S.build=-1;syncPlay()};
+$('restart').onclick=()=>{S.build=-1;setT(0);draw()};
+$('build').onclick=()=>{if(!hasModes())return;S.build=0;S.playing=false;syncPlay();setT(0)};
+$('time').oninput=e=>{S.build=-1;S.playing=false;syncPlay();setT(+e.target.value);draw()};
+$('speed').oninput=e=>{S.speed=+e.target.value;$('speedO').value=S.speed.toFixed(2)+'×'};
+
+function setU0(v,w,resetT=true){
+  v=Math.max(-10,Math.min(10,Math.round(v*10)/10));w=Math.max(-10,Math.min(10,Math.round(w*10)/10));
+  S.u0=[v,w];S.c=coeffs(S.u0);$('v0').value=$('v0n').value=v;$('w0').value=$('w0n').value=w;
+  if(resetT)setT(0);verify();renderPresets();draw()}
+for(const id of ['v0','w0','v0n','w0n'])$(id).addEventListener('input',e=>{const isV=id[0]==='v',val=+e.target.value;if(e.target.value!==''&&Number.isFinite(val))setU0(isV?val:S.u0[0],isV?S.u0[1]:val)});
+// start-point presets: on each eigenvector when they exist
+let presets=[];
+function renderPresets(){
+  presets=[['(8, 5)',[8,5]],['(−4, 2)',[-4,2]],['(2, −6)',[2,-6]]];
+  if(hasModes())K.X.forEach((v,i)=>{const m=Math.max(...v.map(Math.abs));presets.splice(1+i,0,[`on x${i?'₂':'₁'}`,v.map(z=>z*7/m)])});
+  $('presets').innerHTML=presets.map((p,k)=>`<button data-k="${k}">${p[0]}</button>`).join('')}
+$('presets').onclick=e=>{const b=e.target.closest('button');if(b){const p=presets[+b.dataset.k][1];setU0(p[0],p[1])}};
+
+// matrix A: inputs + presets
+const MATS=[['Original',[[4,-5],[2,-3]]],['Saddle',[[1,2],[2,1]]],['Stable node',[[-2,1],[1,-2]]],['Unstable node',[[2,1],[0,1]]],
+  ['Stable spiral',[[-0.5,-2],[2,-0.5]]],['Unstable spiral',[[0.3,-2],[2,0.3]]],['Centre',[[0,-2],[2,0]]],['Degenerate',[[-1,1],[0,-1]]],['Star',[[-1,0],[0,-1]]]];
+$('mpre').innerHTML=MATS.map((m,k)=>`<button data-k="${k}">${m[0]}</button>`).join('');
+const ids=[['a11','a12'],['a21','a22']];
+function markPreset(){document.querySelectorAll('#mpre button').forEach(b=>b.setAttribute('aria-pressed',JSON.stringify(MATS[+b.dataset.k][1])===JSON.stringify(A)))}
+function setA(M,fromInputs=false){
+  A=M.map(r=>r.slice());if(!fromInputs)ids.forEach((r,i)=>r.forEach((id,j)=>$(id).value=A[i][j]));
+  analyze();$('time').max=T;texts();markPreset();setU0(S.u0[0],S.u0[1])}
+$('mpre').onclick=e=>{const b=e.target.closest('button');if(b){S.build=-1;setA(MATS[+b.dataset.k][1])}};
+ids.flat().forEach(id=>$(id).addEventListener('input',()=>{
+  const vals=ids.map(r=>r.map(i=>$(i).value)),ok=vals.flat().every(v=>v!==''&&Number.isFinite(+v)&&Math.abs(+v)<=100);
+  ids.flat().forEach(i=>$(i).classList.toggle('bad',!($(i).value!==''&&Number.isFinite(+$(i).value)&&Math.abs(+$(i).value)<=100)));
+  if(ok){S.build=-1;setA(vals.map(r=>r.map(Number)),true)}}));
+
+[['showModes','modes'],['showField','field'],['showEig','eig'],['autoZoom','zoom']].forEach(([id,k])=>$(id).onchange=e=>{S.show[k]=e.target.checked;draw()});
+let dragging=false;
+const pick=e=>{if(!MV)return;const r=cMain.getBoundingClientRect(),[v,w]=MV.inv(e.clientX-r.left,e.clientY-r.top);S.build=-1;setU0(v,w)};
+cMain.addEventListener('pointerdown',e=>{dragging=true;cMain.setPointerCapture(e.pointerId);pick(e)});
+cMain.addEventListener('pointermove',e=>{if(dragging)pick(e)});
+cMain.addEventListener('pointerup',()=>dragging=false);
+addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();$('play').click()}});
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){S.playing=false;syncPlay()}
+const ro=new ResizeObserver(()=>draw());document.querySelectorAll('.fig').forEach(f=>ro.observe(f));
+document.fonts?.ready.then(draw);
+setA(DEFAULT_A);requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
