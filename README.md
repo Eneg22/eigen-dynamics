@@ -16,15 +16,7 @@ An interactive visualization of how a matrix's eigenvalues and eigenvectors driv
 
 ## Usage
 
-Open the live demo, or open `index.html` in any browser. It is a single static file with no build step.
-
-The Python version (NumPy, SciPy, Matplotlib) is in `python/`:
-
-```bash
-pip install numpy scipy matplotlib
-python python/eigen_dynamics.py           # interactive window
-python python/eigen_dynamics.py --verify  # print the numerical check only
-```
+Open the live demo, or open `index.html` in any browser. It is a single static file with no build step or dependencies.
 
 ## Default system
 
