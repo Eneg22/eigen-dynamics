@@ -1,5 +1,7 @@
 # Eigen Dynamics Visualizer
 
+<img width="1710" height="906" alt="Screenshot 2026-12-01 at 15 50 13" src="https://github.com/user-attachments/assets/b1ed250b-d6fc-4ead-8997-02ea0ad036d6" />
+
 An interactive visualization of how a matrix's eigenvalues and eigenvectors drive the motion of a particle in a 2D linear dynamical system $\frac{d\mathbf{u}}{dt} = A\mathbf{u}$.
 
 **Live demo:** https://eigen-dynamics.vercel.app
@@ -38,3 +40,6 @@ so the solution is
 ```math
 \mathbf{u}(t) = e^{2t}\begin{bmatrix} 5 \\ 2 \end{bmatrix} + 3e^{-t}\begin{bmatrix} 1 \\ 1 \end{bmatrix}
 ```
+
+---
+Built with [Claude](https://claude.ai) by Anthropic.
